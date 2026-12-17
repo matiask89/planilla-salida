@@ -31,6 +31,7 @@ jobs:
 
       - name: Generar planilla
         env:
+          SKIP_HOUR_CHECK: "1"
           PORTAL_CUIL: ${{ secrets.PORTAL_CUIL }}
           PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

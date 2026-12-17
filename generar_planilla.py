@@ -100,17 +100,34 @@ def login(page):
     log("Sesión iniciada.")
 
 
+LISTADO_URL = f"{BASE_URL}/asistencia/listado"
+
+PARSEAR_LISTADO_JS = """(html) => {
+    const d = new DOMParser().parseFromString(html, 'text/html');
+    return [...d.querySelectorAll('table.table-hover tbody tr')].map(tr => {
+        const td = [...tr.querySelectorAll('td')].map(c => c.textContent.replace(/\\s+/g, ' ').trim());
+        const a = tr.querySelector('a[href*="/asistencia/imprimir/"]');
+        return {hora: td[0], organismo: td[2], turno: td[3], tipo: td[4], personas: td[5],
+                href: a ? a.getAttribute('href') : null};
+    }).filter(f => f.hora && f.href);
+}"""
+
+
 def planillas_del_dia(page):
-    """Devuelve las filas de 'Mis planillas del día' como dicts."""
-    filas = []
-    for tr in page.locator("table.table-hover tr").all():
-        tds = tr.locator("td")
-        if tds.count() < 7:
-            continue
-        txt = [tds.nth(i).inner_text().strip() for i in range(7)]
-        href = tds.nth(6).locator("a").first.get_attribute("href") if tds.nth(6).locator("a").count() else None
-        filas.append({"hora": txt[0], "organismo": txt[2], "turno": txt[3],
-                      "tipo": txt[4], "personas": txt[5], "href": href})
+    """Lee 'Mis planillas del día'.
+
+    El portal no trae esa tabla en la página: la carga después por AJAX desde
+    /asistencia/listado. Se pide ese listado directamente. Si no se puede leer
+    con certeza, se lanza un error y NO se genera nada (para no duplicar).
+    """
+    r = page.request.get(LISTADO_URL, headers={"X-Requested-With": "XMLHttpRequest"})
+    html = r.text()
+    if r.status != 200:
+        raise RuntimeError(f"No pude leer 'Mis planillas del día' (el portal respondió {r.status}). No generé nada.")
+    if "<html" in html.lower()[:500] or 'type="password"' in html:
+        raise RuntimeError("El listado de planillas devolvió una página inesperada (¿se cerró la sesión?). No generé nada.")
+    filas = page.evaluate(PARSEAR_LISTADO_JS, html)
+    log(f"Planillas del día: {len(filas)} ({', '.join(f['hora'] + ' ' + f['tipo'] for f in filas) or 'ninguna'})")
     return filas
 
 
